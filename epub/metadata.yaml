@@ -1,0 +1,19 @@
+---
+title:
+  - type: main
+    text: "The Physics of Tokens"
+  - type: subtitle
+    text: "How Silicon Bottlenecks Built the Modern LLM"
+creator:
+  - role: author
+    text: "emergencybutter"
+lang: en-US
+date: "2026-12-26"
+description: >
+  A first-principles, systems-first guide to modern large language model design
+  and implementation—from HBM memory hierarchies and tokenization through
+  FlashAttention, MLA, Hybrid Attention, Mixture of Experts, cluster-scale
+  training, FP8/NVFP4 quantization, RLVR reasoning, PagedAttention,
+  disaggregated serving, and speculative decoding.
+rights: "All rights reserved"
+---

@@ -1,0 +1,83 @@
+site_name: The Physics of Tokens
+site_description: How Silicon Bottlenecks Built the Modern LLM — a first-principles systems guide to modern LLM architecture, training, and inference.
+site_author: emergencybutter
+repo_name: emergencybutter/the-physics-of-tokens
+repo_url: https://github.com/emergencybutter/the-physics-of-tokens
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: amber
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.sections
+    - navigation.expand
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - admonition
+  - callouts
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+nav:
+  - Home: index.md
+  - "Part I: The Machine Room":
+      - "Ch 0: The Life of a Token": chapters/00_the_life_of_a_token.md
+      - "Ch 1: The Bandwidth Wall": chapters/01_the_bandwidth_wall.md
+      - "Ch 2: The Tax on Every Word": chapters/02_tokenization_and_embeddings.md
+      - "Ch 3: The Transformer's Quiet Makeover": chapters/03_the_transformers_quiet_makeover.md
+  - "Part II: Taming Attention & Long Memory":
+      - "Ch 4: Attention Meets SRAM (FlashAttention)": chapters/04_flash_attention.md
+      - "Ch 5: The KV Cache Crisis (MHA to MLA)": chapters/05_the_kv_cache_crisis.md
+      - "Ch 6: RoPE, Context Extension & Hybrids": chapters/06_rope_and_hybrid_attention.md
+  - "Part III: Scale, Sparsity & Thinking Time":
+      - "Ch 7: The Sparse Bet (Mixture of Experts)": chapters/07_mixture_of_experts.md
+      - "Ch 8: Training at Cluster Scale": chapters/08_cluster_scale_training.md
+      - "Ch 9: The Art of Losing Precision": chapters/09_quantization_and_precision.md
+      - "Ch 10: From Next-Token Predictor to Reasoner": chapters/10_post_training_and_reasoning.md
+  - "Part IV: Production Inference Engines":
+      - "Ch 11: Virtual Memory for Tokens": chapters/11_paged_attention_and_batching.md
+      - "Ch 12: Splitting the Brain (Disaggregated Serving)": chapters/12_chunked_prefill_and_disaggregation.md
+      - "Ch 13: Cheating Serial Time (Speculative Decoding)": chapters/13_speculative_decoding_and_finale.md
+  - Book Blueprint: OUTLINE.md
