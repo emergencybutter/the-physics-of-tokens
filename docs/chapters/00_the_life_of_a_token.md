@@ -83,7 +83,7 @@ Right now, Row 5 (`" is"`) has no idea what came before it. Attention is how tok
 
 Why can't we just compare Row 5 directly against Row 4? Because **who you are**, **who you need to talk to**, and **what you hand over** are three completely different things. If you compared raw rows (`X · X`) directly, every word would match *itself* hardest—`"it"` would attend mostly to `"it"` instead of `"cat"`, and `" is"` would stay stuck on `" is"`.
 
-Picture a **networking conference room**. Every word walks into the room holding its single live row of numbers (`x`), and puts on **three pairs of colored glasses**—three separate static weight matrices bolted to this layer (`W_Q`, `W_K`, and `W_V`). Multiplying the exact same row `x` through those three lenses extracts three specialized roles:
+Picture a **networking conference room**. Every word walks into the room holding its single live row of numbers (`x`), and puts on **three pairs of colored glasses**—three separate static weight matrices bolted to this layer ($W_Q$, $W_K$, and $W_V$). Multiplying the exact same row `x` through those three lenses extracts three specialized roles:
 
 - **Query (`Q`) — Your Sticky-Note Question:** *"What earlier word do I need right now?"* Row 5's Query effectively asks: *"I'm the verb `'is'`—find me the subject and the property we are about to define."*
 - **Key (`K`) — Your Name Badge:** *"What tags should I advertise in case someone is looking for me?"* Row 2's Key advertises *"concept: capital city"*; Row 4's Key advertises *"country: Western Europe."*
@@ -94,16 +94,16 @@ Notice why `K` and `V` have to be separate: **the label on a folder is not the d
 Once all 5 tokens have produced their `Q`, `K`, and `V` vectors, three concrete things happen:
 
 1. **File `K` and `V` in GPU RAM (and throw `Q` away after use):** The layer drops every token's **Key** and **Value** vectors into this layer's drawer in the **KV cache**. For Llama 3 8B, one token's `K` + `V` photocopy at one layer takes just **4 kilobytes** (`5 tokens = 20 KB` in Layer 1's drawer). Notice why `Q` is *never* cached: once `" France"` finishes Layer 1, it will never ask another question on Layer 1 again. Only *future* tokens will bring new Queries—and they will only need to search old Keys (`K`) and copy old Values (`V`).
-2. **Match Queries against earlier Keys (Score):** Row 5 takes its Query (`Q_5`) and computes a dot product against every Key at or before its position (`K_1` through `K_5`—never future tokens, a one-way mirror rule called **causal masking**). Softmax turns those 5 raw match scores into attention percentages that sum to 100%:
+2. **Match Queries against earlier Keys (Score):** Row 5 takes its Query ($Q_5$) and computes a dot product against every Key at or before its position ($K_1$ through $K_5$—never future tokens, a one-way mirror rule called **causal masking**). Softmax turns those 5 raw match scores into attention percentages that sum to 100%:
    ```text
    Row 5's Query ("is") matched against earlier Keys:
-     K_1 ("The")      ──►  2%
-     K_2 (" capital") ──► 45%   ◄── strong match!
-     K_3 (" of")      ──►  3%
-     K_4 (" France")  ──► 46%   ◄── strong match!
-     K_5 (" is")      ──►  4%
+     K₁ ("The")      ──►  2%
+     K₂ (" capital") ──► 45%   ◄── strong match!
+     K₃ (" of")      ──►  3%
+     K₄ (" France")  ──► 46%   ◄── strong match!
+     K₅ (" is")      ──►  4%
    ```
-3. **Blend the Values and update `X`:** Row 5 builds a weighted mix of the Values using those exact percentages (`0.02·V_1 + 0.45·V_2 + 0.03·V_3 + 0.46·V_4 + 0.04·V_5`), passes that mix through one small output projection (`W_O`) to reshape it back to 4,096 numbers, and **adds** it directly onto Row 5 of `X`:
+3. **Blend the Values and update `X`:** Row 5 builds a weighted mix of the Values using those exact percentages ($0.02 \cdot V_1 + 0.45 \cdot V_2 + 0.03 \cdot V_3 + 0.46 \cdot V_4 + 0.04 \cdot V_5$), passes that mix through one small output projection ($W_O$) to reshape it back to 4,096 numbers, and **adds** it directly onto Row 5 of `X`:
    `X[5] = X[5] + blended_context`
 
 Row 5 is no longer just a dumb dictionary fingerprint for `" is"`. Its 4,096 numbers now carry `"is [the capital of France]"` blended right inside them.
@@ -117,14 +117,14 @@ And at that exact moment, **`Q`, `K`, and `V` are completely done for this layer
 >
 > If `Q`, `K`, and `V` feel weirdly artificial at first, that is because nobody woke up and invented all three at once. They evolved across three separate bug fixes between 2014 and 2017:
 >
-> 1. **2014 — Keep the earlier words (no K/V split yet):** Early RNN translators squashed an entire English sentence into one cramped vector before translating to French, forgetting the start of long sentences. Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio (*2014*) kept every source word vector `h_j` alive and let the decoder state `s` score and blend them directly—so one vector `h_j` did double duty as both match target and payload.
+> 1. **2014 — Keep the earlier words (no K/V split yet):** Early RNN translators squashed an entire English sentence into one cramped vector before translating to French, forgetting the start of long sentences. Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio (*2014*) kept every source word vector $h_j$ alive and let the decoder state `s` score and blend them directly—so one vector $h_j$ did double duty as both match target and payload.
 > 2. **2015–2016 — Split "how to find it" from "what to return":** Researchers building neural question-answering memories (Sukhbaatar et al., 2015; Miller et al., *Key-Value Memory Networks*, 2016) noticed those two jobs fight each other: a memory storing *"France's capital is Paris"* needs to match `"capital + France"` but return `"Paris"`. They borrowed computer science's hash map (`dict[key] -> value`) and made it smooth and differentiable—giving us the database words **Query, Key, and Value**.
-> 3. **2017 — Self-attention breaks symmetry:** When Vaswani et al. (*Attention Is All You Need*) let a sentence attend *to itself*, raw dot products `x_i · x_j` failed twice: every word matched itself hardest, and `x_i · x_j == x_j · x_i` forced symmetric attention even though language is asymmetric (`"it"` needs to look at `"cat"`, not vice versa). Adding three projections—`W_Q`, `W_K`, and `W_V`—broke symmetry and decoupled what a word advertises (`K`) from what it hands over (`V`). Under the hood, an attention head is really just two circuits: **routing** ($W_Q W_K^T$) and **copying** ($W_V W_O$).
+> 3. **2017 — Self-attention breaks symmetry:** When Vaswani et al. (*Attention Is All You Need*) let a sentence attend *to itself*, raw dot products $x_i \cdot x_j$ failed twice: every word matched itself hardest, and $x_i \cdot x_j = x_j \cdot x_i$ forced symmetric attention even though language is asymmetric (`"it"` needs to look at `"cat"`, not vice versa). Adding three projections—$W_Q$, $W_K$, and $W_V$—broke symmetry and decoupled what a word advertises (`K`) from what it hands over (`V`). Under the hood, an attention head is really just two circuits: **routing** ($W_Q W_K^T$) and **copying** ($W_V W_O$).
 
 ### Step B: Think Privately (The Feed-Forward Network — No Q, K, or V Here)
 If Step A already gathered `"capital"` and `"France"` into Row 5, why do we need a second step at all?
 
-Because Attention (Step A) is purely a **group meeting and router**. It can only copy and mix words that were *already written in your prompt*. Nowhere in `"The capital of France is"` does the word `"Paris"` appear—no amount of blending `V_2` and `V_4` can invent a fact that isn't in the prompt!
+Because Attention (Step A) is purely a **group meeting and router**. It can only copy and mix words that were *already written in your prompt*. Nowhere in `"The capital of France is"` does the word `"Paris"` appear—no amount of blending $V_2$ and $V_4$ can invent a fact that isn't in the prompt!
 
 Step B—the **Feed-Forward Network (FFN)**, also called an MLP—is a **soundproof solo thinking booth** where the model's **memorized knowledge** lives. **Q, K, V, and the KV cache do not enter Step B at all.** Each row `x` steps into the booth completely alone, with zero contact with other words:
 
@@ -154,20 +154,20 @@ Notice the clean division of labor:
 - **Step B (FFN, using `x` only):** Pulls learned facts **out of the static weights** into each token individually (vertical thinking).
 
 ### Climbing All 32 Floors (Why Past Keys and Values Never Mutate)
-Then the updated activation matrix `X` slides off Layer 1 and rides the elevator up into **Layer 2**—which has its *own* fresh 436 MB of static weights (`W_Q`, `W_K`, `W_V`, `W_O`, and FFN weights) and its *own* KV cache drawer.
+Then the updated activation matrix `X` slides off Layer 1 and rides the elevator up into **Layer 2**—which has its *own* fresh 436 MB of static weights ($W_Q$, $W_K$, $W_V$, $W_O$, and FFN weights) and its *own* KV cache drawer.
 
 This answers two questions that trip up almost everyone at first: **Are `K` and `V` extracted only once for a word? And does anything later mutate a past word's `V`?**
 
 - **Extracted once *per layer* (32 frozen pairs per word):** As `x` climbs from Layer 1 to Layer 32, it gets smarter on every floor (absorbing context in Attention and facts in the FFN). On each floor, it leaves a brand-new `(K, V)` photocopy in that floor's KV drawer before moving upstairs:
 
 ```text
-Layer 32:  x (rich, context-aware) ──▶ makes K_32, V_32 (FROZEN in Layer 32 drawer)
+Layer 32:  x (rich, context-aware) ──▶ makes K₃₂, V₃₂ (FROZEN in Layer 32 drawer)
                  ▲
                  │  (updated by Layer 2 Attention + FFN)
-Layer 2:   x (slightly contextual) ──▶ makes K_2, V_2   (FROZEN in Layer 2 drawer)
+Layer 2:   x (slightly contextual) ──▶ makes K₂, V₂     (FROZEN in Layer 2 drawer)
                  ▲
                  │  (updated by Layer 1 Attention + FFN)
-Layer 1:   x (raw dictionary word) ──▶ makes K_1, V_1   (FROZEN in Layer 1 drawer)
+Layer 1:   x (raw dictionary word) ──▶ makes K₁, V₁     (FROZEN in Layer 1 drawer)
 ```
 
 - **Never mutated afterward:** Because of **causal masking**, token #2 (`" capital"`) can *never* look forward at token #5 (`" is"`) or token #500 on any layer. The moment a token finishes its trip through the 32 layers, all 32 of its `(K, V)` photocopies are **100% locked forever**. That immutability is the entire reason the KV cache is possible.
@@ -179,7 +179,7 @@ Keep this four-row cheat sheet in mind—it separates every object moving throug
 | **`x` (Activation)** | The word's live 4,096-number scratchpad riding Layers 1 → 32 | **Yes** — updated twice on every layer | **No** — thrown away after picking the next word |
 | **`Q` (Query)** | Sticky-note question extracted from `x` on one floor | Rebuilt fresh on every floor | **No** — thrown away after that floor's Attention |
 | **`K`, `V` (KV Cache)** | Name badge + briefcase photocopied from `x` on each floor | Frozen per floor (32 separate pairs) | **Yes** — saved in GPU RAM for future words |
-| **Weights (`W_Q`..`FFN`)** | Learned lenses & fact vault bolted to each floor | **No** — frozen forever after training | **Yes** — permanently loaded in GPU RAM |
+| **Weights ($W_Q$…FFN)** | Learned lenses & fact vault bolted to each floor | **No** — frozen forever after training | **Yes** — permanently loaded in GPU RAM |
 
 Early layers assemble basic grammar and phrases. Middle layers retrieve stored facts—linking `"capital"` + `"France"` to the internal concept of Paris. The final layers sharpen Row 5 into a clean, decisive vote for the exact next token.
 
@@ -335,8 +335,8 @@ You can already feel what is about to go horribly wrong with the physics of that
 - **The Mental Model:** *The Assembly Line with a Filing Cabinet* — frozen machinery (**static weights**) bolted to 32–80 stations (**layers**), a temporary workpiece (**activation matrix**) riding down the belt, and a growing drawer of notes (**KV cache**) in GPU RAM.
 - **How a Word Is Born:** Text → integer IDs (**tokens**) → starting rows of numbers (**embeddings**) → refined through every layer → final single row multiplied against the exit dictionary (**`lm_head`**) → probabilities → sampled word printed and looped back.
 - **Prefill vs. Decode:**
-  - **Prefill** runs all $T$ prompt tokens together as one table (`[T, d_model]`), populating the KV cache and outputting token #1.
-  - **Decode** loops **only 1 brand-new token** (`[1, d_model]`) back through all layers per step, reusing the saved KV cache instead of recomputing the prompt.
+  - **Prefill** runs all $T$ prompt tokens together as one table ($[T, d_{\text{model}}]$), populating the KV cache and outputting token #1.
+  - **Decode** loops **only 1 brand-new token** ($[1, d_{\text{model}}]$) back through all layers per step, reusing the saved KV cache instead of recomputing the prompt.
 - **What Lives in GPU RAM (HBM):**
   1. **Static Weights** — read-only, huge (GBs), streamed from HBM → SRAM and discarded on every token.
   2. **KV Cache** — the *only* persistent conversation state; grows linearly with every token (e.g., +128 KB/token on Llama 3 8B).

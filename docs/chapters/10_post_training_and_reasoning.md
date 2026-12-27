@@ -63,7 +63,7 @@ That shift—from fuzzy human-rated reward models to deterministic, programmatic
 
 Look how **GRPO** kills PPO's giant Critic network with a brilliant systems shortcut:
 
-Instead of training a separate 671B-parameter Critic model to guess whether a reply was "better than average," **just sample a group of $G$ candidate replies** (say, $G = 16$ or $64$) from the current model for the exact same prompt! Grade all $G$ replies with the deterministic verifier (`r_1, r_2, ..., r_G`), and compute each reply's **advantage** directly against its own group's mean and standard deviation:
+Instead of training a separate 671B-parameter Critic model to guess whether a reply was "better than average," **just sample a group of $G$ candidate replies** (say, $G = 16$ or $64$) from the current model for the exact same prompt! Grade all $G$ replies with the deterministic verifier ($r_1, r_2, \dots, r_G$), and compute each reply's **advantage** directly against its own group's mean and standard deviation:
 
 $$A_i = \frac{r_i - \text{mean}(r_1, \dots, r_G)}{\text{std}(r_1, \dots, r_G) + \epsilon}$$
 

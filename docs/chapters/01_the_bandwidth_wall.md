@@ -39,8 +39,8 @@ Sometimes it is. And then, halfway through answering a single prompt, the physic
 
 In Chapter 0, you watched the same `X @ W` matrix multiply run in two phases: **prefill** (pushing all prompt rows through together) and **decode** (looping only the `T = 1` newest row back through every layer). On paper, both phases execute the exact same equations over the exact same static weights. On silicon, they are two different species of computation:
 
-- **Prefill is a matrix-matrix multiply (GEMM).** With a 2,048-token prompt, your activation matrix $X$ has shape `[2048, d_in]`. You haul a static weight matrix $W$ out of HBM **once**, park tiles of it in on-chip SRAM, and multiply it against *all 2,048 rows*. Every byte of $W$ crossing those 5,120 lanes gets reused 2,048 times.
-- **Single-user decode is a matrix-vector multiply (GEMV).** Now $X$ has collapsed to one skinny `[1, d_in]` row (just 16 KB for an 8,192-wide layer). You still haul the entire static weight matrix $W$ out of HBM—every single byte—multiply it by **one row**, and immediately throw $W$ away to fetch the next layer. Every byte of $W$ gets used *once*.
+- **Prefill is a matrix-matrix multiply (GEMM).** With a 2,048-token prompt, your activation matrix $X$ has shape $[2048, d_{\text{in}}]$. You haul a static weight matrix $W$ out of HBM **once**, park tiles of it in on-chip SRAM, and multiply it against *all 2,048 rows*. Every byte of $W$ crossing those 5,120 lanes gets reused 2,048 times.
+- **Single-user decode is a matrix-vector multiply (GEMV).** Now $X$ has collapsed to one skinny $[1, d_{\text{in}}]$ row (just 16 KB for an 8,192-wide layer). You still haul the entire static weight matrix $W$ out of HBM—every single byte—multiply it by **one row**, and immediately throw $W$ away to fetch the next layer. Every byte of $W$ gets used *once*.
 
 Let's put hard numbers on that 32B BF16 model running on our H100 SXM5:
 

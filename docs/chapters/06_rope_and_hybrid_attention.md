@@ -20,7 +20,7 @@ In 2017, Vaswani et al. patched this by **adding** fixed sine-and-cosine waves d
 
 Both broke horribly the moment you tried to stretch context length:
 - Learned position tables literally **crash** at token `1,025`—there is no row `1024` in the table!
-- Additive encodings mix position straight into the token's semantic vector at Layer 0, making it hard for attention at Layer 40 to cleanly measure *"how many tokens apart are `Q_m` and `K_n`?"*
+- Additive encodings mix position straight into the token's semantic vector at Layer 0, making it hard for attention at Layer 40 to cleanly measure *"how many tokens apart are $Q_m$ and $K_n$?"*
 
 What you actually want is **relative position**: the attention score between `"France"` at position $m$ and `"is"` at position $n$ should depend cleanly on their **distance $(m - n)$**, regardless of whether that sentence appeared on page 1 or page 300.
 

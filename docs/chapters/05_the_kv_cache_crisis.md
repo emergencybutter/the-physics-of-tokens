@@ -11,7 +11,7 @@
 
 FlashAttention (Chapter 4) just saved you from blowing up GPU RAM during prefill. Take a breath—and now walk over to the **decode** loop.
 
-Suppose you take a classic **70-billion-parameter** model built with original 2017 **Multi-Head Attention (MHA)** (`80` layers, `64` attention heads, `head_dim = 128`, `d_model = 8,192`) in BF16 (2 bytes/number).
+Suppose you take a classic **70-billion-parameter** model built with original 2017 **Multi-Head Attention (MHA)** (`80` layers, `64` attention heads, `head_dim = 128`, $d_{\text{model}} = 8{,}192$) in BF16 (2 bytes/number).
 
 Now a single user pastes an entire software repository into the prompt: **128,000 tokens**.
 
@@ -175,10 +175,10 @@ Let's check **Chapter 1's Bandwidth Wall** with the KV cache finally added in!
   $$\text{KV Cache Bytes} = 2 \times L_{\text{layers}} \times H_{\text{kv}} \times d_{\text{head}} \times N_{\text{tokens}} \times B_{\text{bytes}}$$
 - **Why KV Cache Breaks Batching:** Static weights are shared across all $B$ users in a batch, but KV caches are *private per user*. At long context, KV reads dwarf weight reads and slam you right back onto the memory-bandwidth wall.
 - **The Evolution:**
-  - **MHA (`H_kv = H_q`):** Full quality, catastrophic VRAM explosion at long context.
-  - **MQA (`H_kv = 1`):** Massive 64× compression, slight quality/TP awkwardness.
-  - **GQA (`H_kv = 8`):** The universal 2023–2026 dense-model standard—8× smaller KV cache, full MHA quality, clean `TP=8` symmetry.
-  - **MLA (DeepSeek-V2/V3 — *The Folding Blueprint*):** Compresses K and V jointly into one compact latent vector (`512` dims + `64` decoupled RoPE dims) and uses **matrix absorption** (`(q W_UK^T) c_KV`) so you never decompress the cache during decode—cutting KV size by **>93%** while keeping full multi-head expressiveness.
+  - **MHA ($H_{\text{kv}} = H_q$):** Full quality, catastrophic VRAM explosion at long context.
+  - **MQA ($H_{\text{kv}} = 1$):** Massive 64× compression, slight quality/TP awkwardness.
+  - **GQA ($H_{\text{kv}} = 8$):** The universal 2023–2026 dense-model standard—8× smaller KV cache, full MHA quality, clean `TP=8` symmetry.
+  - **MLA (DeepSeek-V2/V3 — *The Folding Blueprint*):** Compresses K and V jointly into one compact latent vector (`512` dims + `64` decoupled RoPE dims) and uses **matrix absorption** ($(q W_{UK}^T) c_{KV}$) so you never decompress the cache during decode—cutting KV size by **>93%** while keeping full multi-head expressiveness.
 
 ---
 

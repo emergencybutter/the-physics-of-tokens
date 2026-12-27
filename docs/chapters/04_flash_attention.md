@@ -69,7 +69,7 @@ $$\text{softmax}(s_i) = \frac{e^{s_i - m}}{\sum_{j=1}^{N} e^{s_j - m}}, \qquad \
 
 *(Subtracting the row maximum $m$ before exponentiating is standard numerical hygiene so $e^{s_i}$ doesn't overflow to `inf`.)*
 
-See the trap? To normalize even the *first* tile of scores (`s_1..s_128`), naive softmax needs the **global maximum $m$** and the **global denominator sum** across *all 32,768 tokens*! It looks like you are forced to compute and store the entire $N$-element row before you can finish a single tile.
+See the trap? To normalize even the *first* tile of scores ($s_1, \dots, s_{128}$), naive softmax needs the **global maximum $m$** and the **global denominator sum** across *all 32,768 tokens*! It looks like you are forced to compute and store the entire $N$-element row before you can finish a single tile.
 
 This is where Tri Dao dusted off a brilliant 2018 NVIDIA trick by **Maxim Milakov and Natalia Gimelshein** (*"Online normalizer calculation for softmax"*): **Online Softmax**.
 
@@ -87,7 +87,7 @@ Now Tile 2 arrives with its own local scores $S_{\text{tile}}$ and local max $m_
 3. Rescale your old denominator and add Tile 2's contribution: $\ell_{\text{new}} = \alpha \cdot \ell_{\text{old}} + \sum e^{S_{\text{tile}} - m_{\text{new}}}$.
 4. Rescale your old output accumulator and add Tile 2's weighted Values: $O_{\text{new}} = \alpha \cdot O_{\text{old}} + e^{S_{\text{tile}} - m_{\text{new}}} V_{\text{tile}}$.
 
-After sweeping through the last tile of `K` and `V`, divide $O$ by $\ell$ **once**, and write the finished `[128, d_head]` output tile to HBM.
+After sweeping through the last tile of `K` and `V`, divide $O$ by $\ell$ **once**, and write the finished $[128, d_{\text{head}}]$ output tile to HBM.
 
 ```python
 # Minimal single-row Online Softmax Attention (the mathematical heart of FlashAttention)
@@ -125,9 +125,9 @@ Check the memory footprint of `flash_attention_row` at $N = 32{,}768$:
 ```text
   HBM (80 GB, 3.35 TB/s)                     ON-CHIP SRAM (33 MB, ~33 TB/s)
   ┌─────────────────────┐                    ┌────────────────────────────────┐
-  │ Q  [N, d]           │──load Q_i tile────►│ Q_i  (pinned in SRAM)          │
-  │ K  [N, d]           │──stream K_j tiles─►│ K_j  ──► S_ij = Q_i @ K_j^T    │
-  │ V  [N, d]           │──stream V_j tiles─►│ V_j      online softmax(S_ij)  │
+  │ Q  [N, d]           │──load Qᵢ tile─────►│ Qᵢ   (pinned in SRAM)          │
+  │ K  [N, d]           │──stream Kⱼ tiles──►│ Kⱼ   ──► Sᵢⱼ = Qᵢ · Kⱼᵀ        │
+  │ V  [N, d]           │──stream Vⱼ tiles──►│ Vⱼ       online softmax(Sᵢⱼ)   │
   │                     │                    │          rescale & add -> O_i  │
   │ O  [N, d]           │◄─write O_i ONCE────│ O_i  (divide by l_i at end)    │
   └─────────────────────┘                    └────────────────────────────────┘
@@ -137,7 +137,7 @@ Check the memory footprint of `flash_attention_row` at $N = 32{,}768$:
 ### Wait—Why Does It Do *More* FLOPs During Training?
 During training, the backward pass needs the attention probabilities `P` to compute gradients for `Q`, `K`, and `V`. Standard PyTorch saved the massive 68.7 GB matrix `P` in HBM during the forward pass so it wouldn't have to recompute it later.
 
-FlashAttention refuses to store `P`. It saves only the tiny $O(N)$ log-sum-exp statistics (`m` and `l`), and during the backward pass it simply **recomputes the `S_ij` and `P_ij` tiles on the fly inside SRAM** from `Q`, `K`, and `V`!
+FlashAttention refuses to store `P`. It saves only the tiny $O(N)$ log-sum-exp statistics (`m` and `l`), and during the backward pass it simply **recomputes the $S_{ij}$ and $P_{ij}$ tiles on the fly inside SRAM** from `Q`, `K`, and `V`!
 
 On paper, recomputing attention increases total FLOPs by ~33%. On real silicon, **recomputing a tile inside 989-TFLOPS Tensor Cores is orders of magnitude faster than hauling 68.7 GB back from HBM**. That is the defining lesson of Chapter 4: *compute is cheap; bytes are expensive*.
 
@@ -148,8 +148,8 @@ On paper, recomputing attention increases total FLOPs by ~33%. On real silicon, 
 Tri Dao's 2022 kernel kicked off an arms race to squeeze every drop of hardware throughput out of attention—and each generation reveals a deeper layer of GPU architecture:
 
 1. **FlashAttention-1 (May 2022, A100):** Proved IO-aware tiling + online softmax worked, achieving ~2–4× wall-clock speedups over PyTorch and ~25–40% of A100 theoretical peak FLOPs.
-2. **FlashAttention-2 (July 2023, A100):** Noticed two remaining inefficiencies in FA-1. First, FA-1 parallelized across batch and heads—which left SMs idle on long single sequences; FA-2 parallelized across the **sequence length** dimension too. Second, FA-2 inverted the loop order (pinning `Q_i` in SRAM and streaming `K_j, V_j`, reducing shared-memory writes) and cut non-matmul FLOPs (because on GPUs, scalar softmax math runs on slower special-function units, ~16× slower than Tensor Cores!). Result: **2× faster than FA-1**, hitting **50–73% of A100 peak FLOPs**.
-3. **FlashAttention-3 (July 2024, Hopper H100 — Shah, Bikshandi, Zhang, Thakkar, Ramani & Dao):** When Hopper H100 arrived, FA-2 stalled at only ~35% of H100's massive 989 TFLOPS! Why? Hopper introduced brand-new asynchronous hardware engines—the **Tensor Memory Accelerator (TMA)** for background HBM→SRAM bulk copies and **WGMMA** async warpgroup matrix multiplies. FA-3 split each SM's warps into dedicated **Producer warps** (whose only job is asynchronously fetching the next `K_j, V_j` tiles via TMA) and **Consumer warps** (which ping-pong WGMMA matrix multiplies right on top of softmax exponentials so Tensor Cores never wait for `exp()`!). Result on H100: **740 TFLOPS in FP16 / up to 840 TFLOPS in BF16 (75–85% utilization)**, and **~1.2 PFLOPS in FP8** using block-wise quantization and incoherent Hadamard transforms to slash FP8 numerical error by 2.6×.
+2. **FlashAttention-2 (July 2023, A100):** Noticed two remaining inefficiencies in FA-1. First, FA-1 parallelized across batch and heads—which left SMs idle on long single sequences; FA-2 parallelized across the **sequence length** dimension too. Second, FA-2 inverted the loop order (pinning $Q_i$ in SRAM and streaming $K_j, V_j$, reducing shared-memory writes) and cut non-matmul FLOPs (because on GPUs, scalar softmax math runs on slower special-function units, ~16× slower than Tensor Cores!). Result: **2× faster than FA-1**, hitting **50–73% of A100 peak FLOPs**.
+3. **FlashAttention-3 (July 2024, Hopper H100 — Shah, Bikshandi, Zhang, Thakkar, Ramani & Dao):** When Hopper H100 arrived, FA-2 stalled at only ~35% of H100's massive 989 TFLOPS! Why? Hopper introduced brand-new asynchronous hardware engines—the **Tensor Memory Accelerator (TMA)** for background HBM→SRAM bulk copies and **WGMMA** async warpgroup matrix multiplies. FA-3 split each SM's warps into dedicated **Producer warps** (whose only job is asynchronously fetching the next $K_j, V_j$ tiles via TMA) and **Consumer warps** (which ping-pong WGMMA matrix multiplies right on top of softmax exponentials so Tensor Cores never wait for `exp()`!). Result on H100: **740 TFLOPS in FP16 / up to 840 TFLOPS in BF16 (75–85% utilization)**, and **~1.2 PFLOPS in FP8** using block-wise quantization and incoherent Hadamard transforms to slash FP8 numerical error by 2.6×.
 4. **FlashAttention-4 & FlashInfer (2025–2026, Blackwell B200+):** Continued the hardware co-design onto Blackwell's 5th-generation Tensor Cores and specialized inference kernels (like **FlashDecoding** and **FlashInfer**), which split long KV caches *across* multiple SMs during single-user decode so a single query token doesn't leave 131 out of 132 SMs sitting idle!
 
 > [!NOTE]
@@ -176,7 +176,7 @@ Let's measure the exact HBM traffic difference between naive attention and Flash
    - Read `S` (`17.18 GB`) + Write `P` (`17.18 GB`)
    - Read `P` (`17.18 GB`) + Read `V` (`0.13 GB`) + Write `O` (`0.13 GB`)
    - **Total HBM traffic:** **~69.25 GB** → at 3.35 TB/s, **20.7 milliseconds** of pure memory hauling for *one layer*! (Across 32 layers: **662 ms** just shuffling temporary scores!)
-4. **FlashAttention HBM traffic (forward pass, tile size $B_c = 128$, SRAM holds `Q_i`):**
+4. **FlashAttention HBM traffic (forward pass, tile size $B_c = 128$, SRAM holds $Q_i$):**
    - Read `Q`, `K`, `V` and write `O` (plus streaming `K, V` once per `Q` block, roughly $\frac{N}{B_r} \cdot \text{size}(K,V)$—Wait: with SRAM tiling, total HBM accesses drop to $O\!\left(\frac{N^2 d^2}{M}\right)$ where $M$ is SRAM size—for $d=128$, $M \approx 228 \text{ KB}$ per SM, that's **~10× to 20× fewer HBM bytes** than standard attention, pushing arithmetic intensity well past H100's 295 FLOPs/byte ridge point!).
    - **Result:** Attention flips from horribly **memory-bound** to cleanly **compute-bound** (~740–840 TFLOPS on H100), dropping one layer's forward pass to **~2 milliseconds**!
 

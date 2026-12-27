@@ -66,3 +66,125 @@ hr {
   border-top: 1px solid #cbd5e1;
   margin: 1.5em 0;
 }
+
+/* Universal e-reader-safe math typography (no MathML/LaTeX leaks) */
+.math-inline {
+  font-family: Georgia, "Times New Roman", serif;
+  white-space: nowrap;
+}
+
+.math-display {
+  display: block;
+  font-family: Georgia, "Times New Roman", serif;
+  text-align: center;
+  margin: 1.1em auto;
+  padding: 0.6em 0.8em;
+  line-height: 1.8;
+  page-break-inside: avoid;
+}
+
+.math-inline sub,
+.math-inline sup,
+.math-display sub,
+.math-display sup {
+  font-size: 0.72em;
+  line-height: 0;
+}
+
+.math-text {
+  font-style: normal;
+}
+
+.m-frac {
+  display: inline-table;
+  vertical-align: middle;
+  text-align: center;
+  margin: 0 0.15em;
+  font-size: 0.92em;
+  line-height: 1.25;
+}
+
+.m-num {
+  display: table-row;
+}
+
+.m-num > span {
+  display: table-cell;
+  padding: 0 0.25em 0.12em 0.25em;
+  border-bottom: 1px solid currentColor;
+}
+
+.m-den {
+  display: table-row;
+}
+
+.m-den > span {
+  display: table-cell;
+  padding: 0.14em 0.25em 0 0.25em;
+}
+
+.m-sqrt {
+  display: inline-block;
+  vertical-align: baseline;
+  margin: 0 0.08em;
+}
+
+.m-rad {
+  font-style: normal;
+  margin-right: 0.04em;
+}
+
+.m-radicand {
+  border-top: 1px solid currentColor;
+  padding-top: 0.06em;
+  padding-left: 0.1em;
+  padding-right: 0.1em;
+}
+
+.m-binom {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.m-binom-stack {
+  display: inline-table;
+  vertical-align: middle;
+  text-align: center;
+  font-size: 0.85em;
+  line-height: 1.1;
+  margin: 0 0.08em;
+}
+
+.m-binom-top,
+.m-binom-bot {
+  display: table-row;
+}
+
+.m-ub {
+  display: inline-table;
+  vertical-align: top;
+  text-align: center;
+  margin: 0 0.12em;
+}
+
+.m-ub-expr {
+  display: table-row;
+}
+
+.m-ub-expr > span {
+  display: table-cell;
+  border-bottom: 1.5px solid currentColor;
+  padding-bottom: 0.12em;
+}
+
+.m-ub-lbl {
+  display: table-row;
+  font-size: 0.72em;
+  line-height: 1.25;
+}
+
+.m-ub-lbl > span {
+  display: table-cell;
+  padding-top: 0.15em;
+}
+

@@ -104,7 +104,7 @@ You just hauled the activation tensor back and forth across HBM **four to six ti
 
 RMSNorm only needs **one** reduction statistic (sum of squares) instead of two (mean + variance)—and in modern inference engines (vLLM, FlashInfer, Triton), engineers **fuse** the residual addition and RMSNorm into a single GPU kernel: read `X` and `sublayer_out` from HBM into on-chip SRAM *once*, add them, compute the sum of squares right inside registers, rescale by $\gamma$, and write out both the updated residual highway and the normalized input in a single trip.
 
-The exact same HBM-bandwidth discipline killed **linear biases** (`bias=False` in `W_Q`, `W_K`, `W_V`, `W_O`, and the FFN): adding a tiny 1D bias vector contributes virtually zero modeling power at billion-parameter scale, yet adds extra memory traffic and complicates fused low-precision (FP8/FP4) matrix-multiply kernels. Out it went.
+The exact same HBM-bandwidth discipline killed **linear biases** (`bias=False` in $W_Q$, $W_K$, $W_V$, $W_O$, and the FFN): adding a tiny 1D bias vector contributes virtually zero modeling power at billion-parameter scale, yet adds extra memory traffic and complicates fused low-precision (FP8/FP4) matrix-multiply kernels. Out it went.
 
 ---
 
@@ -154,9 +154,9 @@ $$3 \times d \times d_{\text{ff}} = 8 d^2 \implies d_{\text{ff}} = \frac{8}{3} d
 *(Then labs round $d_{\text{ff}}$ up to a clean multiple of **256**—or 128—so Tensor Core tile shapes stay perfectly aligned in hardware! Llama 3 actually bumped its FFN slightly wider to `3.5 × d = 14,336` on 8B and `28,672` on 70B to give the FFN extra fact-storage capacity—still cleanly divisible by 256!)*
 
 > [!TIP]
-> **Systems Trick — Fusing `W_gate` and `W_up`**
+> **Systems Trick — Fusing $W_{\text{gate}}$ and $W_{\text{up}}$**
 >
-> Look closely at `swiglu_ffn`: both `x @ W_gate` and `x @ W_up` read the exact same input activation `x`. Production serving engines (vLLM, SGLang, TensorRT-LLM) concatenate `W_gate` and `W_up` side by side at load time into one single `[d, 2 * d_ff]` weight matrix (`gate_up_proj`), launch **one** larger matrix multiply instead of two, and fuse the `SiLU * up` elementwise multiply right onto the back of it. Same math, fewer HBM reads, better Tensor Core utilization.
+> Look closely at `swiglu_ffn`: both $x W_{\text{gate}}$ and $x W_{\text{up}}$ read the exact same input activation `x`. Production serving engines (vLLM, SGLang, TensorRT-LLM) concatenate $W_{\text{gate}}$ and $W_{\text{up}}$ side by side at load time into one single $[d, 2 d_{\text{ff}}]$ weight matrix (`gate_up_proj`), launch **one** larger matrix multiply instead of two, and fuse the `SiLU * up` elementwise multiply right onto the back of it. Same math, fewer HBM reads, better Tensor Core utilization.
 
 ---
 
@@ -186,7 +186,7 @@ Put the original blueprint next to a modern production layer (Llama 3 / Qwen3 / 
 | **Norm Placement** | Post-Norm (`Norm(x + f(x))`) | **Pre-Norm** (`x + f(Norm(x))`) *(or Pre+Post sandwich)* | Keeps the residual gradient highway unobstructed at 80–126 layers |
 | **Normalization Op** | LayerNorm (mean + variance + bias) | **RMSNorm** (root-mean-square only, no bias) | Drops wasted mean-centering pass; fuses cleanly with residual add to save HBM trips |
 | **Attention Stability** | Scale by $1/\sqrt{d_k}$ only | **$1/\sqrt{d_k}$ + QK-Norm** *(or logit soft-capping)* | Prevents attention logit explosion & entropy collapse at scale |
-| **Feed-Forward (FFN)** | 2 matrices + ReLU (`d_ff = 4d`) | **3 matrices + SwiGLU** (`d_ff ≈ 8/3 d`, multiple of 256) | Higher accuracy per FLOP; aligned to Tensor Core tile sizes |
+| **Feed-Forward (FFN)** | 2 matrices + ReLU ($d_{\text{ff}} = 4d$) | **3 matrices + SwiGLU** ($d_{\text{ff}} \approx \frac{8}{3}d$, multiple of 256) | Higher accuracy per FLOP; aligned to Tensor Core tile sizes |
 | **Linear Biases** | `bias=True` everywhere | **`bias=False`** *(except occasional QKV biases)* | Saves HBM traffic & simplifies fused FP8/FP4 GEMM kernels |
 | **Position Encoding** | Additive sinusoidal at Layer 0 | **RoPE** inside every layer *(Chapter 6)* | Encodes relative token distance directly into attention scores |
 | **Dropout** | `0.1` | **`0.0`** (during pre-training) | Trillion-token single-epoch datasets rarely overfit; saves memory & compute |
@@ -197,13 +197,13 @@ Put the original blueprint next to a modern production layer (Llama 3 / Qwen3 / 
 
 Let's crack open a real `config.json`—**Llama 3 8B** (`hidden_size = 4,096`, `intermediate_size = 14,336`, `num_attention_heads = 32`, `num_key_value_heads = 8`, `head_dim = 128`, `bias = false`)—and count where the **~436 MB** of static weights inside a single layer actually live in BF16 (2 bytes/param):
 
-1. **Attention weights (`W_Q`, `W_K`, `W_V`, `W_O`):**
-   - `W_Q`: $4{,}096 \times 4{,}096 = 16.8\text{M}$ params
-   - `W_K`: $4{,}096 \times (8 \times 128) = 4.2\text{M}$ params *(4× smaller thanks to GQA—Chapter 5!)*
-   - `W_V`: $4{,}096 \times (8 \times 128) = 4.2\text{M}$ params
-   - `W_O`: $4{,}096 \times 4{,}096 = 16.8\text{M}$ params
+1. **Attention weights ($W_Q$, $W_K$, $W_V$, $W_O$):**
+   - $W_Q$: $4{,}096 \times 4{,}096 = 16.8\text{M}$ params
+   - $W_K$: $4{,}096 \times (8 \times 128) = 4.2\text{M}$ params *(4× smaller thanks to GQA—Chapter 5!)*
+   - $W_V$: $4{,}096 \times (8 \times 128) = 4.2\text{M}$ params
+   - $W_O$: $4{,}096 \times 4{,}096 = 16.8\text{M}$ params
    - **Attention subtotal:** $41.9\text{M}$ params $\times 2 \text{ bytes} = \mathbf{83.9 \text{ MB}}$ (**19%** of the layer!).
-2. **SwiGLU FFN weights (`W_gate`, `W_up`, `W_down`):**
+2. **SwiGLU FFN weights ($W_{\text{gate}}$, $W_{\text{up}}$, $W_{\text{down}}$):**
    - Three matrices of size $4{,}096 \times 14{,}336 = 58.7\text{M}$ params each.
    - **FFN subtotal:** $3 \times 58.7\text{M} = 176.2\text{M}$ params $\times 2 \text{ bytes} = \mathbf{352.3 \text{ MB}}$ (**81%** of the layer!).
 3. **Two RMSNorm layers:**
@@ -218,7 +218,7 @@ Let's crack open a real `config.json`—**Llama 3 8B** (`hidden_size = 4,096`, `
 ## On One Napkin: Chapter 3 Cheat Sheet
 
 - **The Mental Model:** *The Residual Highway* — keep the main expressway unobstructed (Pre-Norm), put lightweight normalizers on the off-ramps (RMSNorm), and bolt speed governors onto Q and K (QK-Norm) so gradients never explode at 80+ layers.
-- **Why SwiGLU Won:** Three matrices (`gate`, `up`, `down`) with smooth data-dependent gating beat 2-matrix ReLU at equal FLOPs; `d_ff` shrinks from `4d` to `~8/3 d` (rounded to multiples of 256 for Tensor Core alignment), and serving engines fuse `W_gate` + `W_up` into a single wider GEMM.
+- **Why SwiGLU Won:** Three matrices (`gate`, `up`, `down`) with smooth data-dependent gating beat 2-matrix ReLU at equal FLOPs; $d_{\text{ff}}$ shrinks from $4d$ to $\approx \frac{8}{3}d$ (rounded to multiples of 256 for Tensor Core alignment), and serving engines fuse $W_{\text{gate}} + W_{\text{up}}$ into a single wider GEMM.
 - **Where the Bytes Actually Live:** In a modern GQA decoder layer, **~80%** of static weights sit inside the SwiGLU FFN, **~20%** inside attention projections, and **<0.01%** inside RMSNorm—yet unfused elementwise norms still hurt latency because they trip the HBM bandwidth wall.
 
 ---

@@ -157,7 +157,7 @@ flowchart LR
 
 Let's put hard bytes and milliseconds on the vocabulary trade-off using Chapter 1's H100 SXM5 (`3.35 TB/s` HBM3, `989 TFLOPS` BF16).
 
-**Setup:** Consider a compact **8B-class model** (`d_model = 4,096`) in BF16 (2 bytes/param) with **untied** embeddings. Compare two dictionary sizes: **32,000** vs. **256,000**.
+**Setup:** Consider a compact **8B-class model** ($d_{\text{model}} = 4{,}096$) in BF16 (2 bytes/param) with **untied** embeddings. Compare two dictionary sizes: **32,000** vs. **256,000**.
 
 ### 1. Memory Footprint (`embed_tokens` + `lm_head`)
 - **32K vocab:** $2 \times (32{,}000 \times 4{,}096 \times 2 \text{ bytes}) = \mathbf{524 \text{ MB}}$ (~3.3% of a 16 GB model).
