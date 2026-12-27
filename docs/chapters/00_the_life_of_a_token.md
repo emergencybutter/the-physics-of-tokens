@@ -110,6 +110,15 @@ Row 5 is no longer just a dumb dictionary fingerprint for `" is"`. Its 4,096 num
 
 And at that exact moment, **`Q`, `K`, and `V` are completely done for this layer.** `Q` is discarded, `K` and `V` stay tucked safely in the KV cache drawer, and only the updated activation matrix `X` (`[5, 4096]`) moves down the belt to Step B.
 
+> [!NOTE]
+> **Historical Detour — How Q, K, and V Were Actually Invented**
+>
+> If `Q`, `K`, and `V` feel weirdly artificial at first, that is because nobody woke up and invented all three at once. They evolved across three separate bug fixes between 2014 and 2017:
+>
+> 1. **2014 — Keep the earlier words (no K/V split yet):** Early RNN translators squashed an entire English sentence into one cramped vector before translating to French, forgetting the start of long sentences. Dzmitry Bahdanau, Kyunghyun Cho, and Yoshua Bengio (*2014*) kept every source word vector `h_j` alive and let the decoder state `s` score and blend them directly—so one vector `h_j` did double duty as both match target and payload.
+> 2. **2015–2016 — Split "how to find it" from "what to return":** Researchers building neural question-answering memories (Sukhbaatar et al., 2015; Miller et al., *Key-Value Memory Networks*, 2016) noticed those two jobs fight each other: a memory storing *"France's capital is Paris"* needs to match `"capital + France"` but return `"Paris"`. They borrowed computer science's hash map (`dict[key] -> value`) and made it smooth and differentiable—giving us the database words **Query, Key, and Value**.
+> 3. **2017 — Self-attention breaks symmetry:** When Vaswani et al. (*Attention Is All You Need*) let a sentence attend *to itself*, raw dot products `x_i · x_j` failed twice: every word matched itself hardest, and `x_i · x_j == x_j · x_i` forced symmetric attention even though language is asymmetric (`"it"` needs to look at `"cat"`, not vice versa). Adding three projections—`W_Q`, `W_K`, and `W_V`—broke symmetry and decoupled what a word advertises (`K`) from what it hands over (`V`). Under the hood, an attention head is really just two circuits: **routing** ($W_Q W_K^T$) and **copying** ($W_V W_O$).
+
 ### Step B: Think Privately (The Feed-Forward Network — No Q, K, or V Here)
 If Step A already gathered `"capital"` and `"France"` into Row 5, why do we need a second step at all?
 
