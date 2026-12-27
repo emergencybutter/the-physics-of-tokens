@@ -81,20 +81,20 @@ Inside **every single layer**, your 5-row activation matrix makes two stops:
 ### Step A: Look Around (Attention — and What Q, K, and V Actually Are)
 Right now, Row 5 (`" is"`) has no idea what came before it. Attention is how tokens pass information to each other across the sentence.
 
-Why can't we just compare Row 5 directly against Row 4? Because a raw token row has to play three completely different roles at the same time: asking for missing context, advertising what it contains, and handing over useful information when asked. If you compared raw rows directly, `" is"` would just match itself hardest.
+Why can't we just compare Row 5 directly against Row 4? Because **who you are**, **who you need to talk to**, and **what you hand over** are three completely different things. If you compared raw rows (`X · X`) directly, every word would match *itself* hardest—`"it"` would attend mostly to `"it"` instead of `"cat"`, and `" is"` would stay stuck on `" is"`.
 
-Think of a **fuzzy search engine over a shelf of index cards**:
+Picture a **networking conference room**. Every word walks into the room holding its single live row of numbers (`x`), and puts on **three pairs of colored glasses**—three separate static weight matrices bolted to this layer (`W_Q`, `W_K`, and `W_V`). Multiplying the exact same row `x` through those three lenses extracts three specialized roles:
 
-Each of the 5 token rows in `X` gets multiplied by **three separate static weight matrices** belonging to this layer (`W_Q`, `W_K`, and `W_V`)—three different "lenses" that turn the same row into three specialized vectors:
+- **Query (`Q`) — Your Sticky-Note Question:** *"What earlier word do I need right now?"* Row 5's Query effectively asks: *"I'm the verb `'is'`—find me the subject and the property we are about to define."*
+- **Key (`K`) — Your Name Badge:** *"What tags should I advertise in case someone is looking for me?"* Row 2's Key advertises *"concept: capital city"*; Row 4's Key advertises *"country: Western Europe."*
+- **Value (`V`) — Your Briefcase of Notes:** *"If your search matches my Name Badge, here is the actual numerical payload I will hand you."*
 
-- **Query (`Q`) — The Search Box:** *"What earlier information am I looking for right now?"* Row 5's Query effectively asks: *"I'm the verb `'is'`—find me the subject and the property we are about to define."*
-- **Key (`K`) — The Index Tag on the Spine:** *"What kind of information do I advertise to anyone searching?"* Row 2's Key advertises *"concept: capital city"*; Row 4's Key advertises *"country: France."*
-- **Value (`V`) — The Notes Inside the Card:** *"If your search matches my Key, here is the actual numerical payload to copy into your own row."*
+Notice why `K` and `V` have to be separate: **the label on a folder is not the document inside the folder.** `" France"` needs its **Key** to advertise *"I am a country"* so that `" capital"` and `" is"` know to attend to it—while its **Value** hands over the rich entity payload *"France (capital → Paris)"* so downstream layers can produce the answer. Notice also that a token's own `V` on Layer 1 is extracted *only* from its own incoming row `x`, before it talks to any previous word.
 
 Once all 5 tokens have produced their `Q`, `K`, and `V` vectors, three concrete things happen:
 
-1. **File `K` and `V` in GPU RAM (throw `Q` away after use):** The layer appends every token's **Key** and **Value** vectors into this layer's drawer in the **KV cache**. For Llama 3 8B, one token's `K` + `V` note at one layer takes just **4 kilobytes** (`5 tokens = 20 KB` in Layer 1's drawer). Notice why `Q` is *never* cached: once `" France"` finishes passing through Layer 1, it will never ask another question again. Only *future* tokens will bring new Queries—and they will only need to search old Keys (`K`) and copy old Values (`V`).
-2. **Match Queries against earlier Keys (Score):** Row 5 takes its Query (`Q_5`) and computes a dot product against every Key at or before its position (`K_1` through `K_5`—never future tokens, a rule called **causal masking**). Softmax turns those 5 raw match scores into attention percentages that sum to 100%:
+1. **File `K` and `V` in GPU RAM (and throw `Q` away after use):** The layer drops every token's **Key** and **Value** vectors into this layer's drawer in the **KV cache**. For Llama 3 8B, one token's `K` + `V` photocopy at one layer takes just **4 kilobytes** (`5 tokens = 20 KB` in Layer 1's drawer). Notice why `Q` is *never* cached: once `" France"` finishes Layer 1, it will never ask another question on Layer 1 again. Only *future* tokens will bring new Queries—and they will only need to search old Keys (`K`) and copy old Values (`V`).
+2. **Match Queries against earlier Keys (Score):** Row 5 takes its Query (`Q_5`) and computes a dot product against every Key at or before its position (`K_1` through `K_5`—never future tokens, a one-way mirror rule called **causal masking**). Softmax turns those 5 raw match scores into attention percentages that sum to 100%:
    ```text
    Row 5's Query ("is") matched against earlier Keys:
      K_1 ("The")      ──►  2%
@@ -107,6 +107,8 @@ Once all 5 tokens have produced their `Q`, `K`, and `V` vectors, three concrete 
    `X[5] = X[5] + blended_context`
 
 Row 5 is no longer just a dumb dictionary fingerprint for `" is"`. Its 4,096 numbers now carry `"is [the capital of France]"` blended right inside them.
+
+*(In reality, each layer splits the conference room into parallel tables—**32 attention heads** in Llama 3 8B—so a single word can ask 32 different questions at the exact same moment: one head tracking pronouns, another tracking grammar, another tracking meaning, all stitched back onto `X`.)*
 
 And at that exact moment, **`Q`, `K`, and `V` are completely done for this layer.** `Q` is discarded, `K` and `V` stay tucked safely in the KV cache drawer, and only the updated activation matrix `X` (`[5, 4096]`) moves down the belt to Step B.
 
@@ -122,20 +124,62 @@ And at that exact moment, **`Q`, `K`, and `V` are completely done for this layer
 ### Step B: Think Privately (The Feed-Forward Network — No Q, K, or V Here)
 If Step A already gathered `"capital"` and `"France"` into Row 5, why do we need a second step at all?
 
-Because Attention (Step A) is purely a **router and blender**. It can only copy and mix information that was *already written in your prompt*. Nowhere in `"The capital of France is"` does the word `"Paris"` appear—no amount of blending `V_2` and `V_4` can invent a fact that isn't in the prompt!
+Because Attention (Step A) is purely a **group meeting and router**. It can only copy and mix words that were *already written in your prompt*. Nowhere in `"The capital of France is"` does the word `"Paris"` appear—no amount of blending `V_2` and `V_4` can invent a fact that isn't in the prompt!
 
-Step B—the **Feed-Forward Network (FFN)**, also called an MLP—is where the model's **memorized knowledge** lives. **Q, K, and V do not enter Step B.** Here, tokens stop talking to each other completely; each updated row in `X` thinks on its own.
+Step B—the **Feed-Forward Network (FFN)**, also called an MLP—is a **soundproof solo thinking booth** where the model's **memorized knowledge** lives. **Q, K, V, and the KV cache do not enter Step B at all.** Each row `x` steps into the booth completely alone, with zero contact with other words:
 
-The layer multiplies your updated activation matrix `X` (`[5, 4096]`) by massive static weight matrices (`W`, roughly two-thirds of the entire model's parameters). Think of every column in `W` as a learned pattern detector baked in during training—one detector lights up for *"European country + capital city query"*, another lights up for *"French geography"*, thousands more fire in concert to surface the internal representation of **Paris**.
+1. **Expand:** Multiply `x` (4,096 numbers) up into a much wider workspace (14,336 numbers in Llama 3 8B) using massive static weight matrices—roughly **two-thirds of the entire model's parameters** sit inside the FFNs.
+2. **Gate / Trigger:** Pass those 14,336 numbers through a nonlinear switch that zeroes out irrelevant detectors and lets only strongly matched circuits fire—such as an internal *"IF `'capital'` AND `'France'` → THEN `'Paris'`"* pattern baked in during training.
+3. **Compress & Add:** Project the surviving signal back down to 4,096 numbers and **add** it right onto `x`.
 
-Multiplying `X @ W` checks all of those learned detectors across all 5 rows, filters them through a nonlinear gate, projects back to 4,096 numbers, and **adds** that retrieved knowledge right onto `X`:
+Both the input and the output of the FFN are just the activation vector `x`. Here is the exact wiring of one single layer from bottom to top:
 
-- **Step A (Attention, using Q/K/V):** Moves information **between** tokens (horizontal mixing across the sentence) and files `K` & `V` into the KV cache.
-- **Step B (FFN, using `X` only):** Pulls learned facts **out of the static weights** into each token individually (vertical thinking).
+```text
+x (coming in from previous layer — 4,096 numbers)
+ │
+ ├──▶ [ 1. ATTENTION ] ◀── uses Q, K, V (reads/writes this layer's KV cache)
+ │          │
+ │    x = x + attention_update
+ │          │
+ ├──▶ [ 2. FFN ]       ◀── NO Q, K, V, NO KV cache, NO other words!
+ │          │              (only takes x in -> outputs a 4,096-number update)
+ │    x = x + ffn_update
+ │          │
+ ▼
+x (handed up to the next layer)
+```
 
-Then the updated 40 KB activation matrix `X` slides off Layer 1 and into **Layer 2**—which has its *own* fresh 436 MB of static weights (`W_Q`, `W_K`, `W_V`, `W_O`, and FFN weights), its *own* KV cache drawer, and repeats Step A and Step B all over again.
+Notice the clean division of labor:
+- **Step A (Attention, using Q/K/V):** Moves information **between** tokens (horizontal mixing across the sentence) and files frozen `K` & `V` into the KV cache.
+- **Step B (FFN, using `x` only):** Pulls learned facts **out of the static weights** into each token individually (vertical thinking).
 
-And again at Layer 3. And Layer 4. All the way through **Layer 32**.
+### Climbing All 32 Floors (Why Past Keys and Values Never Mutate)
+Then the updated activation matrix `X` slides off Layer 1 and rides the elevator up into **Layer 2**—which has its *own* fresh 436 MB of static weights (`W_Q`, `W_K`, `W_V`, `W_O`, and FFN weights) and its *own* KV cache drawer.
+
+This answers two questions that trip up almost everyone at first: **Are `K` and `V` extracted only once for a word? And does anything later mutate a past word's `V`?**
+
+- **Extracted once *per layer* (32 frozen pairs per word):** As `x` climbs from Layer 1 to Layer 32, it gets smarter on every floor (absorbing context in Attention and facts in the FFN). On each floor, it leaves a brand-new `(K, V)` photocopy in that floor's KV drawer before moving upstairs:
+
+```text
+Layer 32:  x (rich, context-aware) ──▶ makes K_32, V_32 (FROZEN in Layer 32 drawer)
+                 ▲
+                 │  (updated by Layer 2 Attention + FFN)
+Layer 2:   x (slightly contextual) ──▶ makes K_2, V_2   (FROZEN in Layer 2 drawer)
+                 ▲
+                 │  (updated by Layer 1 Attention + FFN)
+Layer 1:   x (raw dictionary word) ──▶ makes K_1, V_1   (FROZEN in Layer 1 drawer)
+```
+
+- **Never mutated afterward:** Because of **causal masking**, token #2 (`" capital"`) can *never* look forward at token #5 (`" is"`) or token #500 on any layer. The moment a token finishes its trip through the 32 layers, all 32 of its `(K, V)` photocopies are **100% locked forever**. That immutability is the entire reason the KV cache is possible.
+
+Keep this four-row cheat sheet in mind—it separates every object moving through the GPU:
+
+| Object | What it is | Does it change? | Kept after the word finishes? |
+| :--- | :--- | :--- | :--- |
+| **`x` (Activation)** | The word's live 4,096-number scratchpad riding Layers 1 → 32 | **Yes** — updated twice on every layer | **No** — thrown away after picking the next word |
+| **`Q` (Query)** | Sticky-note question extracted from `x` on one floor | Rebuilt fresh on every floor | **No** — thrown away after that floor's Attention |
+| **`K`, `V` (KV Cache)** | Name badge + briefcase photocopied from `x` on each floor | Frozen per floor (32 separate pairs) | **Yes** — saved in GPU RAM for future words |
+| **Weights (`W_Q`..`FFN`)** | Learned lenses & fact vault bolted to each floor | **No** — frozen forever after training | **Yes** — permanently loaded in GPU RAM |
 
 Early layers assemble basic grammar and phrases. Middle layers retrieve stored facts—linking `"capital"` + `"France"` to the internal concept of Paris. The final layers sharpen Row 5 into a clean, decisive vote for the exact next token.
 
