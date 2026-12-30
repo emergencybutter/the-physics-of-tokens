@@ -6,8 +6,9 @@
 
 A first-principles, systems-first book on modern large language model design and implementation—from raw silicon memory hierarchies and tokenization up through FlashAttention, MLA, Hybrid Attention, MoE, cluster-scale training, FP8/NVFP4 quantization, RLVR reasoning, PagedAttention, disaggregated serving, and speculative decoding.
 
-- **Manuscript Size:** 14 chapters (Chapter 0 + Chapters 1–13), ~36,700 words
-- **EPUB Edition:** [`epub/the-physics-of-tokens.epub`](epub/the-physics-of-tokens.epub) (EPUB3 with cover art, Table of Contents, and native MathML)
+- **Start Here (15-Min Overview):** [`docs/tutorial.md`](docs/tutorial.md) — Standalone end-to-end intro covering inference, modern upgrades, pre-training, post-training (SFT/DPO/RLVR), and serving
+- **Manuscript Size:** 14 chapters (Chapter 0 + Chapters 1–13), ~37,000 words
+- **EPUB Edition:** [`epub/the-physics-of-tokens.epub`](epub/the-physics-of-tokens.epub) (EPUB3 with cover art, Table of Contents, and universal HTML5/CSS math)
 - **MkDocs Material Site:** Configured via [`mkdocs.yml`](mkdocs.yml) with MathJax, Mermaid diagrams, dark/light mode, and automated GitHub Pages deployment (`.github/workflows/docs.yml`)
 - **Master Blueprint:** [`docs/OUTLINE.md`](docs/OUTLINE.md)
 

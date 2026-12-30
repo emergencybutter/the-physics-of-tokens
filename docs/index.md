@@ -10,8 +10,9 @@ Almost every major breakthrough in modern LLM design—FlashAttention, Grouped-Q
 
 This 14-chapter (~36,700-word) book walks through the modern LLM stack from first principles, anchored in real hardware specs (H100 / H200 / B200), verified research papers, back-of-the-envelope calculations, and concrete mental models.
 
-[Download EPUB](assets/the-physics-of-tokens.epub){ .md-button .md-button--primary }
-[Start Reading: Chapter 0](chapters/00_the_life_of_a_token.md){ .md-button }
+[Read 15-Min End-to-End Tutorial](tutorial.md){ .md-button .md-button--primary }
+[Download EPUB](assets/the-physics-of-tokens.epub){ .md-button }
+[Start Book: Chapter 0](chapters/00_the_life_of_a_token.md){ .md-button }
 
 ---
 

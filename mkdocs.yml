@@ -62,6 +62,7 @@ extra_javascript:
 
 nav:
   - Home: index.md
+  - "Start Here: End-to-End Tutorial": tutorial.md
   - "Part I: The Machine Room":
       - "Ch 0: The Life of a Token": chapters/00_the_life_of_a_token.md
       - "Ch 1: The Bandwidth Wall": chapters/01_the_bandwidth_wall.md
